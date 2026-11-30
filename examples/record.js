@@ -4,6 +4,7 @@ const events = [];
 let recording = false;
 byId("start").onclick = () => {
   events.length = 0;
+  byId("preview").value = "";
   recording = true;
   sample.disabled = false;
   sample.value = "";
@@ -21,10 +22,18 @@ for (const type of [
     events.push({ type, data: event.data });
     if (type === "compositionend") {
       recording = false;
-      byId("save").disabled = !event.data;
-      byId("status").textContent = event.data
+      const complete =
+        Boolean(event.data) &&
+        events.some((row) => row.type === "compositionupdate" && row.data);
+      byId("save").disabled = !complete;
+      byId("preview").value = JSON.stringify(
+        { version: 1, platform: byId("platform").value, events },
+        null,
+        2,
+      );
+      byId("status").textContent = complete
         ? "Ready to download."
-        : "Composition cancelled. Start again.";
+        : "No complete pre-edit sequence was observed. Start again using an IME.";
     }
   });
 }

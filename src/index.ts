@@ -1,4 +1,5 @@
-import type { Locator, Page } from "playwright";
+import { replayEvents } from "./dom-replay.js";
+import type { Locator, Page, CDPSession } from "playwright";
 
 export interface Composition {
   updates: readonly string[];
@@ -50,7 +51,14 @@ export function fromCapture(file: unknown): Composition {
   return { updates, commit };
 }
 
+export type Driver = "chromium-cdp" | "dom-events";
+export interface ComposeOptions {
+  enterDuringComposition?: boolean;
+  driver?: "auto" | Driver;
+  timeout?: number;
+}
 export interface CompositionResult {
+  driver: Driver;
   value: string;
   events: InputSample[];
 }
@@ -59,7 +67,7 @@ const activePages = new WeakSet<Page>();
 export async function compose(
   target: Locator,
   sequence: Composition,
-  options: { enterDuringComposition?: boolean } = {},
+  options: ComposeOptions = {},
 ): Promise<CompositionResult> {
   const page = target.page();
   if (activePages.has(page))
@@ -75,14 +83,13 @@ export async function compose(
 async function driveComposition(
   target: Locator,
   sequence: Composition,
-  options: { enterDuringComposition?: boolean } = {},
+  options: ComposeOptions = {},
 ): Promise<CompositionResult> {
   const page = target.page();
-  if (page.context().browser()?.browserType().name() !== "chromium") {
-    throw new Error("compose requires a Playwright Chromium browser");
-  }
   if (
+    !Array.isArray(sequence.updates) ||
     !sequence.updates.length ||
+    typeof sequence.commit !== "string" ||
     !sequence.commit ||
     sequence.updates.some((s) => typeof s !== "string" || !s)
   ) {
@@ -90,14 +97,31 @@ async function driveComposition(
       "composition requires nonempty update strings and a commit string",
     );
   }
-  const handle = await target.elementHandle();
+  const handle = await target.elementHandle({
+    timeout: options.timeout ?? 10000,
+  });
   if (!handle) throw new Error("input element not found");
-  const session = await page.context().newCDPSession(page);
+  let session: CDPSession | undefined;
   let active = false;
   try {
-    const recorder = await handle.evaluateHandle((element) => {
+    const engine = page.context().browser()?.browserType().name();
+    const choice = options.driver ?? "auto";
+    if (!["auto", "dom-events", "chromium-cdp"].includes(choice))
+      throw new Error("unknown composition driver");
+    if (
+      choice === "chromium-cdp" ||
+      (choice === "auto" && (!engine || engine === "chromium"))
+    ) {
+      try {
+        session = await page.context().newCDPSession(page);
+      } catch (error) {
+        if (choice === "chromium-cdp" || engine === "chromium") throw error;
+      }
+    }
+    const driver: Driver = session ? "chromium-cdp" : "dom-events";
+    const recorder = await handle.evaluateHandle((element, native) => {
       if (
-        window.top !== window ||
+        (native && window.top !== window) ||
         !(element instanceof HTMLElement) ||
         !(
           element.isContentEditable ||
@@ -150,20 +174,29 @@ async function driveComposition(
             element.removeEventListener(type, sample, true);
         },
       };
-    });
+    }, Boolean(session));
     async function focused() {
-      return handle!.evaluate(
-        (el) =>
+      return handle!.evaluate((el) => {
+        const root = el.getRootNode();
+        return (
           el.isConnected &&
-          el.getRootNode() instanceof Document &&
-          document.activeElement === el,
-      );
+          (root instanceof Document || root instanceof ShadowRoot) &&
+          root.activeElement === el
+        );
+      });
     }
     async function requireFocus() {
       if (!(await focused()))
         throw new Error("composition target lost focus or was replaced");
     }
     try {
+      if (!session) {
+        await handle.evaluate(replayEvents, {
+          sequence,
+          enter: Boolean(options.enterDuringComposition),
+        });
+        return { driver, ...(await recorder.evaluate((r) => r.read())) };
+      }
       for (const text of sequence.updates) {
         await requireFocus();
         await session.send("Input.imeSetComposition", {
@@ -180,14 +213,15 @@ async function driveComposition(
           type: "rawKeyDown",
           ...key,
         });
+        await requireFocus();
         await session.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
       }
       await requireFocus();
       await session.send("Input.insertText", { text: sequence.commit });
       active = false;
-      return await recorder.evaluate((r) => r.read());
+      return { driver, ...(await recorder.evaluate((r) => r.read())) };
     } finally {
-      if (active && (await focused().catch(() => false))) {
+      if (active && session && (await focused().catch(() => false))) {
         await session
           .send("Input.imeSetComposition", {
             text: "",
@@ -200,7 +234,7 @@ async function driveComposition(
       await recorder.dispose();
     }
   } finally {
-    await session.detach().catch(() => {});
+    await session?.detach().catch(() => {});
     await handle.dispose();
   }
 }

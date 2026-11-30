@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width" />
-  <title>Record one IME composition</title>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="record.css"><title>Record one IME composition</title>
   <main>
     <h1>Record one IME composition</h1>
     <p>
@@ -20,6 +20,7 @@
     </p>
     <button id="start">Start a new recording</button>
     <button id="save" disabled>Download JSON</button>
+    <label for="preview">Recording JSON</label><textarea id="preview" rows="6" readonly spellcheck="false"></textarea>
     <output id="status" aria-live="polite"></output>
   </main>
   <script src="record.js"></script>

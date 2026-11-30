@@ -1,6 +1,6 @@
 {
   "name": "@xixn2/ime-regression-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Playwright Chromium IME regression kit",
   "license": "MIT",
   "type": "module",
@@ -23,11 +23,12 @@
   ],
   "scripts": {
     "clean": "node --input-type=module -e \"import {rmSync} from 'node:fs'; rmSync('dist',{force:true,recursive:true})\"",
-    "build": "npm run clean && tsc -p tsconfig.json",
+    "build": "npm run clean && tsc -p tsconfig.json && node scripts/build-recorder.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepack": "npm run build",
-    "lint": "eslint src test examples"
+    "lint": "eslint src test examples scripts test-browser",
+    "test:browser": "node --test test-browser/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

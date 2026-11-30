@@ -1,6 +1,6 @@
 # IME Regression Kit
 
-Exercise text composition in a Playwright Chromium test. The library sends pre-edit updates through Chromium's input pipeline, commits the candidate, and returns the observed DOM events and final text. Capture one sample from a physical keyboard using the included local recorder.
+Exercise text composition in Chromium, Firefox and WebKit. Choose a Chromium input-protocol driver or a portable DOM event driver. Each call returns the driver used, observed events and final text. Capture one sample from a physical keyboard using the included local recorder.
 
 A chat composer often submits on Enter. The Enter used to confirm an input-method candidate can reach that same handler. The included browser suite demonstrates both a premature send and a guarded composer.
 
@@ -10,11 +10,12 @@ From a source checkout with Node.js 22+:
 
 ```sh
 npm ci
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 npm test
+npm run test:browser
 ```
 
-On Linux CI, use `npx playwright install --with-deps chromium`. Run `npm pack` to build an installable tarball. In your application's test project, install that tarball and Playwright. CI exercises the pinned Playwright version in the lockfile.
+On Linux CI, use `npx playwright install --with-deps chromium firefox webkit`. Run `npm pack` to build an installable tarball. In your application's test project, install that tarball and Playwright. CI exercises the pinned Playwright version in the lockfile.
 
 ## Use in a browser test
 
@@ -38,7 +39,7 @@ Supply your app's locators. `presets.kana` commits 日本 and `presets.pinyin` c
 
 ## Record one native composition
 
-Open `examples/record.html` from this checkout. Enter the OS, browser and input method, press **Start a new recording**, type a sample word and confirm a single candidate. **Download JSON** saves the composition events. The recorder listens only to its sample input and keeps the data on the page.
+Open the standalone `dist/recorder.html` from the package or `examples/record.html` from this checkout. On a phone or tablet, open its URL on your static host. Enter the OS, browser and input method, press **Start a new recording**, type a sample word and confirm a single candidate. Copy the displayed JSON or use **Download JSON** to save the events. The recorder listens only to its sample input and keeps the data on the page.
 
 ```js
 import { readFile } from 'node:fs/promises';
@@ -48,11 +49,19 @@ const capture = JSON.parse(await readFile('ime-recording.json', 'utf8'));
 await compose(page.getByRole('textbox'), fromCapture(capture));
 ```
 
-The importer extracts nonempty updates and the committed text, and rejects cancelled, unfinished or concatenated recordings. Chromium generates the replay's events. The replay does not reproduce OS candidate UI, recorded event timing, Safari/WebKit ordering or mobile keyboard behavior.
+The importer extracts the observed updates and committed text from one complete composition. A browser or keyboard that exposes no pre-edit sequence cannot supply that recording. Use a sample word and the actual keyboard when validating a device.
 
-## Supported targets
+## Replay modes
 
-Use an enabled, writable, main-frame text input, textarea or contenteditable host in a Chromium browser. Password fields, iframes and shadow-root targets are outside the supported set. Keep one composition active per page. If an app replaces or blurs the target, the driver aborts subsequent updates. Chromium can finish the update already in flight.
+| `driver` option | What the test exercises |
+| --- | --- |
+| `auto` (default) | Uses Chromium CDP where available, otherwise DOM replay. Inspect `result.driver` to record the backend. |
+| `chromium-cdp` | Sends pre-edit updates via the browser input protocol. Requires a supported Chromium session and a main-frame target. |
+| `dom-events` | Replaces the current selection and dispatches synthetic composition, input and optional Enter events. Checks application handler logic on Firefox, WebKit or Chromium. |
+
+Use a writable text field, textarea or contenteditable host. DOM replay requires a selectable text range. A page can have one active composition. The locator wait defaults to 10 seconds and can be changed with `timeout`. The driver checks focus before applying subsequent updates. The browser can finish an update already in flight.
+
+Synthetic events have `isTrusted === false`. Native OS candidate windows, default key behavior, keyboard-specific ordering and IMEs that commit without composition events require testing with the actual OS keyboard. A passing automation case applies to the indicated driver.
 
 For an issue, include a minimal input handler, browser and OS versions, keyboard name, expected committed text and observed events from a sample word. Run `npm run lint && npm run typecheck && npm test` before submitting a change.
 
