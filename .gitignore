@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tgz
+playwright-report/
+test-results/
+.promptfoo/
+output.json
+.DS_Store

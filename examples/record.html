@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width" />
+  <title>Record one IME composition</title>
+  <main>
+    <h1>Record one IME composition</h1>
+    <p>
+      Use a sample word. Select Start, compose the word once with your keyboard,
+      then download the recording. The recording contains the sample text and
+      stays in this page.
+    </p>
+    <label
+      >OS, browser and input method
+      <input id="platform" placeholder="macOS / Safari / Japanese"
+    /></label>
+    <p>
+      <label
+        >Sample input <input id="sample" autocomplete="off" disabled
+      /></label>
+    </p>
+    <button id="start">Start a new recording</button>
+    <button id="save" disabled>Download JSON</button>
+    <output id="status" aria-live="polite"></output>
+  </main>
+  <script src="record.js"></script>
+</html>
