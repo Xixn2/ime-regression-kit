@@ -1,7 +1,7 @@
 {
   "name": "@xixn2/ime-regression-kit",
   "version": "0.2.0",
-  "description": "Playwright Chromium IME regression kit",
+  "description": "Cross-browser IME composition testing and recording for Playwright",
   "license": "MIT",
   "type": "module",
   "repository": {
