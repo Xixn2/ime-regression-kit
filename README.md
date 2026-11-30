@@ -1,8 +1,44 @@
 # IME Regression Kit
 
+English · [한국어](README.ko.md)
+
 Exercise text composition in Chromium, Firefox and WebKit. Choose a Chromium input-protocol driver or a portable DOM event driver. Each call returns the driver used, observed events and final text. Capture one sample from a physical keyboard using the included local recorder.
 
 A chat composer often submits on Enter. The Enter used to confirm an input-method candidate can reach that same handler. The included browser suite demonstrates both a premature send and a guarded composer.
+
+## Get the source or install a release
+
+To run the examples below, clone the repository and work from its root.
+
+```sh
+git clone https://github.com/Xixn2/ime-regression-kit.git
+cd ime-regression-kit
+```
+
+To install the packaged tool in another project, download `xixn2-ime-regression-kit-0.2.0.tgz` from [Releases](https://github.com/Xixn2/ime-regression-kit/releases) and run this command in the download directory. The npm package requires Node.js 22 or later.
+
+```sh
+npm install ./xixn2-ime-regression-kit-0.2.0.tgz
+```
+
+## Run one composition without an application
+
+After installing the release tarball in your project, run `npm install -D playwright@1.65.1` and `npx playwright install chromium`. Save the following as `smoke.mjs` in that project and run `node smoke.mjs`. With the Chromium protocol driver it prints `chromium-cdp 한`.
+
+```js
+import { chromium } from 'playwright';
+import { compose, presets } from '@xixn2/ime-regression-kit';
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage();
+  await page.setContent('<textarea></textarea>');
+  const result = await compose(page.locator('textarea'), presets.hangul);
+  console.log(result.driver, result.value);
+} finally {
+  await browser.close();
+}
+```
 
 ## Run locally
 
@@ -65,4 +101,4 @@ Synthetic events have `isTrusted === false`. Native OS candidate windows, defaul
 
 For an issue, include a minimal input handler, browser and OS versions, keyboard name, expected committed text and observed events from a sample word. Run `npm run lint && npm run typecheck && npm test` before submitting a change.
 
-[Chromium input protocol](https://chromedevtools.github.io/devtools-protocol/tot/Input/) · [MIT license](LICENSE)
+[Chromium input protocol](https://chromedevtools.github.io/devtools-protocol/tot/Input/) · [MIT license](LICENSE) · [한국어 라이선스 안내](LICENSE.ko.md)
