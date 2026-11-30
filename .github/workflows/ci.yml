@@ -7,12 +7,16 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24']
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['24']
+        include:
+          - os: ubuntu-latest
+            node: '22'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -20,8 +24,48 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npx --no-install playwright install --with-deps chromium
       - run: npm run lint
       - run: npm run typecheck
+      - run: npx --no-install playwright install --with-deps chromium firefox webkit
       - run: npm test
-      - run: npm pack --dry-run
+      - run: npm run test:browser
+        env:
+          TEST_EDGE: ${{ runner.os == 'Windows' && '1' || '' }}
+          TEST_CHROME: ${{ runner.os == 'Linux' && '1' || '' }}
+      - run: npm pack
+      - name: Install and check the consumer package
+        shell: bash
+        run: |
+          packages=(./*.tgz)
+          npm install --prefix "$RUNNER_TEMP/consumer" "$PWD/${packages[0]}" --no-audit --no-fund
+          cd "$RUNNER_TEMP/consumer"
+          node --input-type=module -e "import('@xixn2/ime-regression-kit').then(m => { if (typeof m.compose !== 'function') process.exit(1) })"
+      - name: Attach the tested distribution
+        if: runner.os == 'Linux' && matrix.node == '24'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ime-regression-kit-0.2.0
+          path: |
+            *.tgz
+            dist/*.html
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Enable runner access to KVM
+        run: sudo chmod a+rw /dev/kvm
+      - name: Run the Android browser smoke test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          script: python3 test_mobile/android.py
